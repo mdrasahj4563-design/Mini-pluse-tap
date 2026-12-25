@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pulse Tap — Arcade Mini Game</title>
+  <style>
+    :root {
+      --bg: #0b1020;
+      --card: #131b33;
+      --accent: #38bdf8;
+      --accent-2: #22c55e;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --danger: #ef4444;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
+    body {
+      background: radial-gradient(circle at top, #172554, var(--bg) 65%);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      padding: 16px;
+    }
+    .wrap {
+      width: 100%;
+      max-width: 480px;
+      background: var(--card);
+      border: 1px solid rgba(255,255,255,0.08);
+      border-radius: 18px;
+      padding: 18px;
+      box-shadow: 0 18px 40px rgba(0,0,0,0.35);
+    }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 14px;
+    }
+    h1 { font-size: 1.15rem; letter-spacing: 0.3px; }
+    .stats {
+      display: flex;
+      gap: 10px;
+      font-size: 0.9rem;
+      font-weight: 600;
+    }
+    .pill {
+      background: rgba(255,255,255,0.07);
+      padding: 6px 10px;
+      border-radius: 999px;
+    }
+    canvas {
+      width: 100%;
+      height: 340px;
+      display: block;
+      background: #090e1c;
+      border-radius: 14px;
+      border: 1px solid rgba(255,255,255,0.08);
+      touch-action: manipulation;
+    }
+    .controls {
+      display: flex;
+      gap: 10px;
+      margin-top: 14px;
+    }
+    button {
+      flex: 1;
+      padding: 12px 14px;
+      border: 0;
+      border-radius: 12px;
+      font-size: 0.95rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: transform 0.08s ease, opacity 0.2s ease;
+    }
+    button:active { transform: scale(0.97); }
+    .btn-primary { background: var(--accent); color: #06121f; }
+    .btn-secondary { background: rgba(255,255,255,0.1); color: var(--text); }
+    .note {
+      margin-top: 12px;
+      font-size: 0.82rem;
+      color: var(--muted);
+      line-height: 1.45;
+      text-align: center;
+    }
+    .ad-slot {
+      width: 100%;
+      max-width: 480px;
+      margin-top: 14px;
+      min-height: 60px;
+      background: rgba(255,255,255,0.04);
+      border: 1px dashed rgba(255,255,255,0.16);
+      border-radius: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--muted);
+      font-size: 0.82rem;
+      padding: 8px;
+    }
+    .modal {
+      position: fixed;
+      inset: 0;
+      background: rgba(2, 6, 23, 0.78);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    .modal.show { display: flex; }
+    .modal-card {
+      width: 100%;
+      max-width: 360px;
+      background: var(--card);
+      border: 1px solid rgba(255,255,255,0.12);
+      border-radius: 16px;
+      padding: 20px;
+      text-align: center;
+    }
+    .modal-card h2 { font-size: 1.25rem; margin-bottom: 8px; }
+    .modal-card p { color: var(--muted); margin-bottom: 16px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <h1>Pulse Tap</h1>
+      <div class="stats">
+        <div class="pill">Score: <span id="score">0</span></div>
+        <div class="pill">Best: <span id="best">0</span></div>
+        <div class="pill">Time: <span id="time">30</span>s</div>
+      </div>
+    </header>
+
+    <canvas id="game" width="440" height="340"></canvas>
+
+    <div class="controls">
+      <button class="btn-primary" id="startBtn">Start Game</button>
+      <button class="btn-secondary" id="resetBtn">Reset</button>
+    </div>
+
+    <p class="note">সবুজ টার্গেটে ট্যাপ/ক্লিক করুন (+10), লাল বোমা এড়িয়ে চলুন। ৩০ সেকেন্ডে সর্বোচ্চ স্কোর তুলুন।</p>
+  </div>
+
+  <!-- নতুন অ্যাকাউন্টের অ্যাড কোড এখানে বসান -->
+  <div class="ad-slot" id="ad-container">
+    Ad Slot Ready (Insert new account SDK / script here)
+  </div>
+
+  <div class="modal" id="gameOverModal">
+    <div class="modal-card">
+      <h2>Round Complete</h2>
+      <p id="summaryText">আপনার স্কোর: 0</p>
+      <button class="btn-primary" id="playAgainBtn" style="width:100%;">Play Again</button>
+    </div>
+  </div>
+
+  <script>
+    const canvas = document.getElementById("game");
+    const ctx = canvas.getContext("2d");
+    const scoreEl = document.getElementById("score");
+    const bestEl = document.getElementById("best");
+    const timeEl = document.getElementById("time");
+    const modal = document.getElementById("gameOverModal");
+    const summaryText = document.getElementById("summaryText");
+
+    let score = 0;
+    let best = Number(localStorage.getItem("pulse_tap_best") || 0);
+    let timeLeft = 30;
+    let running = false;
+    let targets = [];
+    let spawnTimer = null;
+    let clockTimer = null;
+
+    bestEl.textContent = best;
+
+    function spawnTarget() {
+      if (!running) return;
+      const isBomb = Math.random() < 0.24;
+      const radius = isBomb ? 20 : 24;
+      targets.push({
+        x: radius + Math.random() * (canvas.width - radius * 2),
+        y: radius + Math.random() * (canvas.height - radius * 2),
+        r: radius,
+        isBomb,
+        born: performance.now(),
+        life: 1650
+      });
+      if (targets.length > 7) targets.shift();
+    }
+
+    function startGame() {
+      score = 0;
+      timeLeft = 30;
+      targets = [];
+      running = true;
+      scoreEl.textContent = score;
+      timeEl.textContent = timeLeft;
+      modal.classList.remove("show");
+
+      clearInterval(spawnTimer);
+      clearInterval(clockTimer);
+
+      spawnTarget();
+      spawnTimer = setInterval(spawnTarget, 680);
+      clockTimer = setInterval(() => {
+        timeLeft -= 1;
+        timeEl.textContent = timeLeft;
+        if (timeLeft <= 0) endGame();
+      }, 1000);
+    }
+
+    function endGame() {
+      running = false;
+      clearInterval(spawnTimer);
+      clearInterval(clockTimer);
+      if (score > best) {
+        best = score;
+        localStorage.setItem("pulse_tap_best", String(best));
+        bestEl.textContent = best;
+      }
+      summaryText.textContent = `আপনার স্কোর: ${score} | সেরা স্কোর: ${best}`;
+      modal.classList.add("show");
+    }
+
+    function getPointerPos(e) {
+      const rect = canvas.getBoundingClientRect();
+      const scaleX = canvas.width / rect.width;
+      const scaleY = canvas.height / rect.height;
+      return {
+        x: (e.clientX - rect.left) * scaleX,
+        y: (e.clientY - rect.top) * scaleY
+      };
+    }
+
+    canvas.addEventListener("pointerdown", (e) => {
+      if (!running) return;
+      const pos = getPointerPos(e);
+      for (let i = targets.length - 1; i >= 0; i--) {
+        const t = targets[i];
+        const dist = Math.hypot(pos.x - t.x, pos.y - t.y);
+        if (dist <= t.r + 6) {
+          targets.splice(i, 1);
+          if (t.isBomb) {
+            score = Math.max(0, score - 15);
+          } else {
+            score += 10;
+          }
+          scoreEl.textContent = score;
+          break;
+        }
+      }
+    });
+
+    function draw(now) {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      // Subtle grid
+      ctx.strokeStyle = "rgba(255,255,255,0.04)";
+      ctx.lineWidth = 1;
+      for (let x = 0; x < canvas.width; x += 44) {
+        ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, canvas.height); ctx.stroke();
+      }
+      for (let y = 0; y < canvas.height; y += 44) {
+        ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(canvas.width, y); ctx.stroke();
+      }
+
+      targets = targets.filter(t => now - t.born < t.life);
+
+      for (const t of targets) {
+        const progress = (now - t.born) / t.life;
+        const alpha = Math.max(0.15, 1 - progress * 0.75);
+
+        ctx.beginPath();
+        ctx.arc(t.x, t.y, t.r, 0, Math.PI * 2);
+        ctx.fillStyle = t.isBomb
+          ? `rgba(239, 68, 68, ${alpha})`
+          : `rgba(34, 197, 94, ${alpha})`;
+        ctx.fill();
+
+        ctx.lineWidth = 2.5;
+        ctx.strokeStyle = t.isBomb ? "#fecaca" : "#bbf7d0";
+        ctx.stroke();
+
+        ctx.fillStyle = "#06121f";
+        ctx.font = "bold 12px system-ui";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(t.isBomb ? "!" : "+10", t.x, t.y);
+      }
+
+      if (!running && targets.length === 0) {
+        ctx.fillStyle = "#94a3b8";
+        ctx.font = "600 15px system-ui";
+        ctx.textAlign = "center";
+        ctx.fillText("Start Game চাপুন", canvas.width / 2, canvas.height / 2);
+      }
+
+      requestAnimationFrame(draw);
+    }
+
+    document.getElementById("startBtn").addEventListener("click", startGame);
+    document.getElementById("playAgainBtn").addEventListener("click", startGame);
+    document.getElementById("resetBtn").addEventListener("click", () => {
+      running = false;
+      clearInterval(spawnTimer);
+      clearInterval(clockTimer);
+      score = 0;
+      timeLeft = 30;
+      targets = [];
+      scoreEl.textContent = "0";
+      timeEl.textContent = "30";
+      modal.classList.remove("show");
+    });
+
+    requestAnimationFrame(draw);
+  </script>
+</body>
+</html>
